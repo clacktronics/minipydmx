@@ -1,8 +1,13 @@
 """Named colour presets for DMX lighting.
 
-Each colour is a dictionary with keys matching channel names (r, g, b, w, a, uv, l).
-Not all keys are present in every colour — only the relevant ones.
-Missing keys default to 0 when applied to a fixture.
+Each colour is a dictionary with keys matching channel names
+(r, g, b, w, a, uv, lime, ww, cw). Not all keys are present in every colour,
+only the relevant ones. When a preset is passed to ``Light.set()``, any colour
+channel the preset doesn't mention is set to 0, and RGB values are translated
+to the fixture's native channels (white/amber extraction, HSI/HSL/HSV, CMY).
+
+Presets are plain dicts and are shared, so copy one before modifying it:
+    my_red = dict(RED, b=20)
 
 Import with:
     from minipydmx.colours import RED, BLUE, WARM_WHITE, ...
@@ -39,7 +44,7 @@ FIRE = {"r": 255, "g": 40, "b": 0}
 LAVENDER = {"r": 230, "g": 230, "b": 250}
 MAUVE = {"r": 224, "g": 176, "b": 255}
 INDIGO = {"r": 75, "g": 0, "b": 130}
-UV = {"r": 75, "g": 0, "b": 130}
+UV = {"r": 75, "g": 0, "b": 130, "uv": 255}  # UV LED on UV-capable fixtures
 
 # --- Blues ---
 CONGO_BLUE = {"r": 0, "g": 0, "b": 80}
@@ -58,4 +63,7 @@ OVERCAST = {"r": 220, "g": 225, "b": 255}
 
 # --- Utility ---
 OFF = {"r": 0, "g": 0, "b": 0}
-FULL = {"r": 255, "g": 255, "b": 255, "w": 255, "a": 255}
+FULL = {
+    "r": 255, "g": 255, "b": 255, "w": 255, "a": 255,
+    "uv": 255, "lime": 255, "ww": 255, "cw": 255,
+}

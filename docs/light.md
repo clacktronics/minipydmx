@@ -35,7 +35,9 @@ Light(fixture_type, universe, start, default=None)
 | `fixture_type` | str or dict | A built-in type name (e.g. `"rgbw"`) or a custom channel mapping dict. |
 | `universe` | Universe | The universe this light is patched to. |
 | `start` | int | DMX start address (1-512). |
-| `default` | dict | Optional default channel values applied on creation. |
+| `default` | dict | Optional default channel values, applied on creation and by `reset()`. |
+
+`start` is checked against the fixture size: the whole fixture must fit in channels 1-512.
 
 ```python
 # Built-in type
@@ -68,7 +70,7 @@ my_fixture = Light(
 | `"rgbcw"` | 5 | r, g, b, cw (cool white), ww (warm white) |
 | `"rgbwau"` | 6 | r, g, b, w, a, uv |
 | `"drgbwau"` | 8 | dimmer, strobe, r, g, b, w, a, uv |
-| `"rgbwaul"` | 7 | r, g, b, w, a, uv, l (lime) |
+| `"rgbwaul"` | 7 | r, g, b, w, a, uv, lime |
 | `"hsi"` | 3 | h (hue), s (saturation), i (intensity) |
 | `"hsl"` | 3 | h, s, l (lightness) |
 | `"hsv"` | 3 | h, s, v (value) |
@@ -107,6 +109,33 @@ par.set(RED)                        # apply a preset
 par.set(WARM_WHITE, dimmer=200)     # preset + override
 ```
 
+A preset describes the whole look: any colour channel the preset doesn't mention is set to 0. So `set(UV)` followed by `set(RED)` turns the UV LED off again. Dimmer, strobe and custom channels (pan, tilt, ...) are only changed if you name them.
+
+### How RGB is translated
+
+RGB values (from presets, `rgb()`, `hsv()` or `hsl()`) are mapped onto the fixture's own channels:
+
+| Fixture has | Translation |
+|---|---|
+| `w` | white = min(r, g, b) moves onto `w`. `WHITE` on RGBW → r=0, g=0, b=0, w=255 |
+| `a` | amber ≈ red + half green moves onto `a` (after white extraction) |
+| `h`, `s` + `i`/`l`/`v` | converted to hue, saturation and intensity/lightness/value |
+| `c`, `m`, `y` (no RGB) | c=255-r, m=255-g, y=255-b |
+| `ww`/`cw` only (`cct`, `dcct`) | not translated — set `ww=` and `cw=` directly |
+
+Pass the fixture's channels explicitly to skip translation, e.g. `par.set(r=0, g=0, b=0, w=255)`.
+
+### Dimmer channels
+
+On fixtures with a `dimmer` channel, the dimmer opens to 255 automatically the first time you set a colour, and again after `off()`. So this just works:
+
+```python
+wash = Light("drgb", universe=u, start=1)
+wash.set(RED)        # dimmer → 255, red → 255
+```
+
+Once you set the dimmer yourself (`dimmer()` or `set(dimmer=...)`), it is left alone: `dimmer(0)` followed by `set(BLUE)` stays dark.
+
 ### With keyword arguments
 
 ```python
@@ -114,6 +143,8 @@ par.set(r=255, g=128, b=0)
 par.set(r=255, g=128, b=0, w=64)
 par.set(dimmer=200, r=255, g=0, b=0)
 ```
+
+Keyword calls change only the channels you name. A keyword that is neither a channel of the fixture nor a known colour channel raises `ValueError`, which catches typos such as `red=255`. Known colour channels the fixture doesn't have (e.g. `w=` on an RGB par) are ignored, so the same code works across fixture types.
 
 ### With an inline dict
 
@@ -134,14 +165,15 @@ par.hsl(0, 1.0, 0.5)    # pure red
 par.rgb(255, 128, 0)     # orange
 ```
 
-If the fixture natively uses HSI/HSL/HSV channels (e.g. `fixture_type="hsi"`), the values are passed directly without conversion.
+On fixtures with native HSI/HSL/HSV channels the colour is converted to that fixture's model, so `hsv()` on an `"hsi"` fixture sets the correct intensity. Hue maps 0-360° to 0-255; saturation and level map 0.0-1.0 to 0-255.
 
 ## Control methods
 
 ```python
-par.off()               # all channels to 0
-par.full()              # all channels to 255
+par.off()               # dark: dimmer, strobe and colour channels to 0 (CMY to 255)
+par.full()              # full white: dimmer and additive channels to 255
 par.dimmer(200)         # set master dimmer (fixtures with dimmer channel only)
+par.reset()             # re-apply the default values
 ```
 
 ## Reading back values
@@ -149,6 +181,8 @@ par.dimmer(200)         # set master dimmer (fixtures with dimmer channel only)
 ```python
 par.get()               # {"r": 255, "g": 0, "b": 128, "w": 64}
 ```
+
+`off()` leaves pan, tilt and other non-colour channels where they are. `full()` never touches the strobe channel.
 
 ## Info methods
 
@@ -158,6 +192,27 @@ par.channel_count()     # 4
 par.start_address()     # 1
 par.end_address()       # 4
 ```
+
+`channel_count()` is the number of addresses the fixture occupies, including unused gaps in a custom mapping.
+
+## Banks
+
+```python
+from minipydmx.light import bank
+
+pars = bank("rgbw", 8, universe=u, start=1)           # 1, 5, 9, ... 29
+spaced = bank("rgbw", 4, universe=u, start=1, spacing=6)  # 1, 7, 13, 19
+
+pars.set(RED)               # all
+pars[0].set(BLUE)           # one
+pars[2:4].off()             # a slice is a Bank
+pars.hsv(120, 1, 1)         # rgb(), hsv(), hsl(), full(), dimmer() also work
+pars.each(lambda i, l: l.hsv(i * 45, 1, 1))   # per-light
+print(pars.addresses())     # [1, 5, 9, 13, 17, 21, 25, 29]
+print(pars.get())           # list of each light's values
+```
+
+`bank()` raises `ValueError` if fixtures would overlap or run past channel 512.
 
 ## Available colour presets
 
@@ -218,6 +273,8 @@ from minipydmx.colours import RED, BLUE, WARM_WHITE
 | `INDIGO` | 75 | 0 | 130 |
 | `UV` | 75 | 0 | 130 |
 
+`UV` also sets `uv` to 255, so UV-capable fixtures light their UV LED.
+
 ### Blues
 
 | Name | R | G | B |
@@ -247,4 +304,4 @@ from minipydmx.colours import RED, BLUE, WARM_WHITE
 | Name | Description |
 |---|---|
 | `OFF` | All zeros |
-| `FULL` | All channels 255 (r, g, b, w, a) |
+| `FULL` | Every additive channel 255 (r, g, b, w, a, uv, lime, ww, cw) |

@@ -12,14 +12,14 @@ class SACNTransport(Transport):
     def __init__(self, port):
         self._port = port
 
-    def start(self, data, rate):
+    def start(self, buf, slots, rate):
         raise NotImplementedError("sACN transport not yet implemented")
 
     def stop(self):
-        raise NotImplementedError("sACN transport not yet implemented")
+        pass
 
-    def send_frame(self, data):
-        raise NotImplementedError("sACN transport not yet implemented")
+    def send_frame(self):
+        return False
 
     def deinit(self):
         pass

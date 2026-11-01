@@ -12,14 +12,14 @@ class ArtNetTransport(Transport):
     def __init__(self, port):
         self._port = port
 
-    def start(self, data, rate):
+    def start(self, buf, slots, rate):
         raise NotImplementedError("Art-Net transport not yet implemented")
 
     def stop(self):
-        raise NotImplementedError("Art-Net transport not yet implemented")
+        pass
 
-    def send_frame(self, data):
-        raise NotImplementedError("Art-Net transport not yet implemented")
+    def send_frame(self):
+        return False
 
     def deinit(self):
         pass
